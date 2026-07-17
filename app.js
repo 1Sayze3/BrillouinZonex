@@ -46,13 +46,13 @@ const trackArtist = document.getElementById('track-artist');
 function updateNowPlaying(state) {
   const title = trackTitle.value.trim() || 'Unknown track';
   const artist = trackArtist.value.trim() || 'Unknown artist';
-  nowPlaying.innerHTML = `<strong>Now playing:</strong> ${title} — ${artist} (${state})`;
+  nowPlaying.textContent = `Now playing: ${title} — ${artist} (${state})`;
 }
 
 document.getElementById('play-btn').addEventListener('click', () => updateNowPlaying('playing'));
 document.getElementById('pause-btn').addEventListener('click', () => updateNowPlaying('paused'));
 document.getElementById('stop-btn').addEventListener('click', () => {
-  nowPlaying.innerHTML = '<strong>Now playing:</strong> Nothing yet';
+  nowPlaying.textContent = 'Now playing: Nothing yet';
 });
 
 scrobbleForm.addEventListener('submit', (event) => {
