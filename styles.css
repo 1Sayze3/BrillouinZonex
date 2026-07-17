@@ -1,0 +1,122 @@
+:root {
+  color-scheme: dark;
+  --bg: #0c1021;
+  --card: #171d38;
+  --text: #e9edff;
+  --accent: #79a6ff;
+  --accent-hover: #97b9ff;
+  --muted: #9ea7cb;
+  --border: #2e3760;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, Segoe UI, Roboto, sans-serif;
+  background: radial-gradient(circle at top, #151c3a, var(--bg));
+  color: var(--text);
+}
+
+.app-shell {
+  width: min(900px, 100% - 2rem);
+  margin: 2rem auto;
+  display: grid;
+  gap: 1rem;
+}
+
+h1,
+h2 {
+  margin: 0 0 0.5rem;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+}
+
+input,
+button {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  padding: 0.6rem 0.75rem;
+  background: #0f1530;
+  color: var(--text);
+}
+
+button {
+  background: var(--accent);
+  color: #08112d;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover {
+  background: var(--accent-hover);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.tab-button {
+  background: #232d57;
+  color: var(--text);
+}
+
+.tab-button.active {
+  background: var(--accent);
+  color: #08112d;
+}
+
+.tab-panel {
+  display: none;
+  gap: 0.75rem;
+}
+
+.tab-panel.active {
+  display: grid;
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+legend {
+  color: var(--muted);
+  padding: 0 0.3rem;
+}
+
+#status {
+  min-height: 1.2rem;
+  color: #8ef8b4;
+}

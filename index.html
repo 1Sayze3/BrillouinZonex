@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BrillouinZonex Music Player</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <h1>BrillouinZonex</h1>
+      <p class="subtitle">Music player frontend with account and scrobbling settings.</p>
+
+      <section class="card" aria-labelledby="account-heading">
+        <h2 id="account-heading">Account</h2>
+        <div class="tabs" role="tablist" aria-label="Account forms">
+          <button class="tab-button active" data-tab="login" role="tab" aria-selected="true">Login</button>
+          <button class="tab-button" data-tab="register" role="tab" aria-selected="false">Register</button>
+        </div>
+
+        <form id="login-form" class="tab-panel active" autocomplete="on">
+          <label>Email
+            <input type="email" name="email" required />
+          </label>
+          <label>Password
+            <input type="password" name="password" required minlength="8" />
+          </label>
+          <button type="submit">Sign in</button>
+        </form>
+
+        <form id="register-form" class="tab-panel" autocomplete="on">
+          <label>Display name
+            <input type="text" name="displayName" required />
+          </label>
+          <label>Email
+            <input type="email" name="email" required />
+          </label>
+          <label>Password
+            <input type="password" name="password" required minlength="8" />
+          </label>
+          <label>Confirm password
+            <input type="password" name="confirmPassword" required minlength="8" />
+          </label>
+          <button type="submit">Create account</button>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="player-heading">
+        <h2 id="player-heading">Player</h2>
+        <p id="now-playing"><strong>Now playing:</strong> Nothing yet</p>
+        <label>Track title
+          <input type="text" id="track-title" placeholder="Song title" />
+        </label>
+        <label>Artist
+          <input type="text" id="track-artist" placeholder="Artist name" />
+        </label>
+        <div class="player-controls">
+          <button type="button" id="play-btn">Play</button>
+          <button type="button" id="pause-btn">Pause</button>
+          <button type="button" id="stop-btn">Stop</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="scrobble-heading">
+        <h2 id="scrobble-heading">Scrobbling</h2>
+        <p>Enable and configure each provider:</p>
+
+        <form id="scrobble-form">
+          <fieldset>
+            <legend>Last.fm</legend>
+            <label><input type="checkbox" name="lastfmEnabled" /> Enabled</label>
+            <label>API key
+              <input type="text" name="lastfmApiKey" placeholder="Last.fm API key" />
+            </label>
+            <label>Session key
+              <input type="password" name="lastfmSessionKey" placeholder="Session key" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Libre.fm</legend>
+            <label><input type="checkbox" name="librefmEnabled" /> Enabled</label>
+            <label>Username
+              <input type="text" name="librefmUsername" />
+            </label>
+            <label>Password
+              <input type="password" name="librefmPassword" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>ListenBrainz</legend>
+            <label><input type="checkbox" name="listenbrainzEnabled" /> Enabled</label>
+            <label>User token
+              <input type="password" name="listenbrainzToken" placeholder="ListenBrainz token" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Self-hosted tracker</legend>
+            <label><input type="checkbox" name="customEnabled" /> Enabled</label>
+            <label>Endpoint URL
+              <input type="url" name="customEndpoint" placeholder="https://tracker.example/scrobble" />
+            </label>
+            <label>Auth token
+              <input type="password" name="customToken" />
+            </label>
+          </fieldset>
+
+          <button type="submit">Save scrobble settings</button>
+        </form>
+
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
