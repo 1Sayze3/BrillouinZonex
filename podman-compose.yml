@@ -1,0 +1,23 @@
+version: "3.8"
+
+services:
+  brillouinzonex:
+    build: .
+    image: localhost/brillouinzonex:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - brillouinzonex-data:/app/.data
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      COOKIE_SECURE: "false"
+
+volumes:
+  brillouinzonex-data: {}

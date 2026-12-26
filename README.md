@@ -51,6 +51,16 @@ podman run -d --rm --name brillouinzonex \
 
 Open <http://127.0.0.1:3000> and stop the container with `podman stop brillouinzonex`; the named volume remains. For Compose, `podman compose up --build -d` requires an installed external Compose provider, and support for Compose options can vary by provider. Podman is not installed in the development environment, so these Podman commands have not been directly tested here.
 
+### podman-compose
+
+For the `podman-compose` executable, use the dedicated `podman-compose.yml` file:
+
+```sh
+podman-compose -f podman-compose.yml up --build -d
+```
+
+It uses a small set of common Compose service and named-volume options, with the app published on loopback. View logs with `podman-compose -f podman-compose.yml logs -f` and stop with `podman-compose -f podman-compose.yml down`; the data volume is preserved. Set `COOKIE_SECURE` to `"true"` in the file when using a TLS-terminating reverse proxy.
+
 ## Tests
 
 ```sh
