@@ -1,12 +1,28 @@
 const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 const { promisify } = require('node:util');
 
 const scrypt = promisify(crypto.scrypt);
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const BODY_LIMIT = 64 * 1024;
+const STREAM_MAX_AGE = 30 * 60 * 1000;
+const YTDLP_MAX_OUTPUT = 2 * 1024 * 1024;
+const AUDIO_CONTENT_TYPES = new Map([
+  ['aac', 'audio/aac'],
+  ['flac', 'audio/flac'],
+  ['m4a', 'audio/mp4'],
+  ['mp4', 'audio/mp4'],
+  ['mp3', 'audio/mpeg'],
+  ['ogg', 'audio/ogg'],
+  ['opus', 'audio/ogg'],
+  ['wav', 'audio/wav'],
+  ['webm', 'audio/webm']
+]);
 const STATIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
@@ -164,7 +180,127 @@ async function callLastFm(fetchImpl, params, apiKey, apiSecret) {
   return result;
 }
 
-function createServer({ dataDir = path.join(__dirname, '.data'), fetchImpl = fetch } = {}) {
+function validateYouTubeUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+
+  const hostname = url.hostname.toLowerCase();
+  if (hostname === 'youtu.be') {
+    if (!/^\/[A-Za-z0-9_-]{11}\/?$/.test(url.pathname)) return null;
+  } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(hostname)) {
+    const videoId = url.pathname === '/watch'
+      ? url.searchParams.get('v')
+      : url.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+    if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+  } else {
+    return null;
+  }
+  url.hash = '';
+  return url;
+}
+
+function resolveYouTubeAudio(sourceUrl, spawnImpl, ytDlpPath) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      '--ignore-config',
+      '--no-playlist',
+      '--no-warnings',
+      '--no-progress',
+      '--no-cache-dir',
+      '--js-runtimes', 'node',
+      '--skip-download',
+      '--dump-single-json',
+      '--format', 'bestaudio[protocol^=http]/bestaudio',
+      '--socket-timeout', '10',
+      sourceUrl
+    ];
+    let child;
+    try {
+      child = spawnImpl(ytDlpPath, args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+    } catch {
+      reject(new Error('Unable to start yt-dlp.'));
+      return;
+    }
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const timeout = setTimeout(() => {
+      child.kill('SIGKILL');
+      finish(new Error('yt-dlp timed out.'));
+    }, 30000);
+    timeout.unref();
+
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      if (Buffer.byteLength(stdout) > YTDLP_MAX_OUTPUT) {
+        child.kill('SIGKILL');
+        finish(new Error('yt-dlp returned too much metadata.'));
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      if (Buffer.byteLength(stderr) < 16 * 1024) stderr += chunk;
+    });
+    child.on('error', () => finish(new Error('Unable to run yt-dlp. Install yt-dlp and try again.')));
+    child.on('close', (code) => {
+      if (settled) return;
+      if (code !== 0) {
+        finish(new Error(stderr.trim() || 'yt-dlp could not resolve this YouTube video.'));
+        return;
+      }
+      try {
+        const info = JSON.parse(stdout);
+        const mediaUrl = new URL(info.url);
+        if (mediaUrl.protocol !== 'https:' ||
+            !mediaUrl.hostname.toLowerCase().endsWith('.googlevideo.com') ||
+            !AUDIO_CONTENT_TYPES.has(info.ext)) {
+          throw new Error('yt-dlp returned an unsupported media stream.');
+        }
+        finish(null, {
+          url: mediaUrl.href,
+          ext: info.ext,
+          userAgent: typeof info.http_headers?.['User-Agent'] === 'string' &&
+            info.http_headers['User-Agent'].length <= 500 &&
+            !/[\r\n]/.test(info.http_headers['User-Agent'])
+            ? info.http_headers['User-Agent']
+            : 'Mozilla/5.0 (compatible; BrillouinZonex/1.0)',
+          title: typeof info.title === 'string' ? info.title.slice(0, 500) : '',
+          artist: typeof (info.artist || info.uploader) === 'string'
+            ? (info.artist || info.uploader).slice(0, 500)
+            : '',
+          duration: Number.isFinite(info.duration) && info.duration > 0
+            ? Math.min(Math.floor(info.duration), 86400)
+            : null
+        });
+      } catch {
+        finish(new Error('yt-dlp did not return a playable audio stream.'));
+      }
+    });
+  });
+}
+
+function createServer({
+  dataDir = path.join(__dirname, '.data'),
+  fetchImpl = fetch,
+  spawnImpl = spawn,
+  ytDlpPath = process.env.YT_DLP_PATH || 'yt-dlp'
+} = {}) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const keyPath = path.join(dataDir, 'encryption.key');
   let key;
@@ -180,6 +316,8 @@ function createServer({ dataDir = path.join(__dirname, '.data'), fetchImpl = fet
   const storePath = path.join(dataDir, 'data.json');
   const store = readJson(storePath, { users: [], sessions: [] });
   const loginAttempts = new Map();
+  const audioStreams = new Map();
+  const activeResolutions = new Map();
   const save = () => writeJson(storePath, store);
 
   function currentUser(req) {
@@ -487,6 +625,108 @@ function createServer({ dataDir = path.join(__dirname, '.data'), fetchImpl = fet
           return json(res, 502, { error: `Scrobbling failed for ${failedProviders.join(' and ')}.` });
         }
         return json(res, 200, { ok: true, providers, failedProviders });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/stream') {
+        const user = currentUser(req);
+        if (!user) return json(res, 401, { error: 'Sign in to stream a YouTube video.' });
+        const body = await readBody(req);
+        const sourceUrl = validateYouTubeUrl(body.url);
+        if (!sourceUrl) {
+          return json(res, 400, { error: 'Enter a supported YouTube video URL.' });
+        }
+        const activeCount = activeResolutions.get(user.id) || 0;
+        if (activeCount >= 2) {
+          return json(res, 429, { error: 'Only two streams can be loaded at a time.' });
+        }
+
+        let media;
+        activeResolutions.set(user.id, activeCount + 1);
+        try {
+          media = await resolveYouTubeAudio(sourceUrl.href, spawnImpl, ytDlpPath);
+        } catch (error) {
+          const message = error.message.includes('Install yt-dlp')
+            ? error.message
+            : 'Unable to resolve this video. Check the URL and try again.';
+          return json(res, 502, { error: message });
+        } finally {
+          const remaining = (activeResolutions.get(user.id) || 1) - 1;
+          if (remaining <= 0) activeResolutions.delete(user.id);
+          else activeResolutions.set(user.id, remaining);
+        }
+        const now = Date.now();
+        for (const [id, item] of audioStreams) {
+          if (item.expiresAt <= now) audioStreams.delete(id);
+        }
+        const streamId = crypto.randomBytes(24).toString('base64url');
+        audioStreams.set(streamId, {
+          userId: user.id,
+          media,
+          expiresAt: now + STREAM_MAX_AGE
+        });
+        return json(res, 200, {
+          streamUrl: `/api/stream/${streamId}`,
+          title: media.title,
+          artist: media.artist,
+          duration: media.duration
+        });
+      }
+
+      const streamMatch = req.method === 'GET' && url.pathname.match(/^\/api\/stream\/([A-Za-z0-9_-]{32})$/);
+      if (streamMatch) {
+        const user = currentUser(req);
+        if (!user) return json(res, 401, { error: 'Sign in to stream this video.' });
+        const stream = audioStreams.get(streamMatch[1]);
+        if (!stream || stream.expiresAt <= Date.now()) {
+          audioStreams.delete(streamMatch[1]);
+          return json(res, 404, { error: 'This stream has expired. Load the video again.' });
+        }
+        if (stream.userId !== user.id) {
+          return json(res, 403, { error: 'This stream belongs to another account.' });
+        }
+
+        stream.expiresAt = Date.now() + STREAM_MAX_AGE;
+        const headers = new Headers({
+          'User-Agent': stream.media.userAgent,
+          Referer: 'https://www.youtube.com/'
+        });
+        if (req.headers.range) headers.set('Range', req.headers.range);
+        let upstream;
+        const streamController = new AbortController();
+        const connectTimeout = setTimeout(() => streamController.abort(), 30000);
+        connectTimeout.unref();
+        try {
+          upstream = await fetchImpl(stream.media.url, {
+            headers,
+            redirect: 'error',
+            signal: streamController.signal
+          });
+        } catch {
+          return json(res, 502, { error: 'The audio stream is unavailable. Load the video again.' });
+        } finally {
+          clearTimeout(connectTimeout);
+        }
+        if (!upstream.ok || !upstream.body) {
+          await upstream.body?.cancel();
+          return json(res, 502, { error: 'The audio stream is unavailable. Load the video again.' });
+        }
+        const responseHeaders = {
+          'Content-Type': AUDIO_CONTENT_TYPES.get(stream.media.ext),
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        };
+        for (const name of ['content-length', 'content-range']) {
+          const value = upstream.headers.get(name);
+          if (value) responseHeaders[name] = value;
+        }
+        res.writeHead(upstream.status, responseHeaders);
+        try {
+          await pipeline(Readable.fromWeb(upstream.body), res);
+        } catch (error) {
+          if (!res.destroyed) throw error;
+        }
+        return;
       }
 
       if (req.method === 'GET' && STATIC_FILES.has(url.pathname)) {
