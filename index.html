@@ -9,7 +9,7 @@
   <body>
     <main class="app-shell">
       <h1>BrillouinZonex</h1>
-      <p class="subtitle">Play music from your device and scrobble completed listens to Last.fm or ListenBrainz.</p>
+      <p class="subtitle">Stream YouTube audio and scrobble completed listens to Last.fm or ListenBrainz.</p>
 
       <section class="card" aria-labelledby="account-heading">
         <h2 id="account-heading">Account</h2>
@@ -53,9 +53,12 @@
       <section class="card" aria-labelledby="player-heading">
         <h2 id="player-heading">Player</h2>
         <p id="now-playing"><strong>Now playing:</strong> Nothing yet</p>
-        <label>Audio file
-          <input type="file" id="audio-file" accept="audio/*" />
-        </label>
+        <form id="stream-form">
+          <label>YouTube video URL
+            <input type="url" id="stream-url" name="url" placeholder="https://www.youtube.com/watch?v=..." required />
+          </label>
+          <button type="submit" id="stream-btn">Load stream</button>
+        </form>
         <label>Track title
           <input type="text" id="track-title" placeholder="Song title" />
         </label>

@@ -5,17 +5,17 @@ const tabPanels = {
 };
 const loginForm = document.getElementById('login-form');
 const registerForm = document.getElementById('register-form');
+const streamForm = document.getElementById('stream-form');
 const scrobbleForm = document.getElementById('scrobble-form');
 const status = document.getElementById('status');
-const audioFile = document.getElementById('audio-file');
 const audioPlayer = document.getElementById('audio-player');
 const trackTitle = document.getElementById('track-title');
 const trackArtist = document.getElementById('track-artist');
 const nowPlaying = document.getElementById('now-playing');
 let currentUser = null;
-let audioUrl = null;
 let lastfmAuthToken = null;
 let playbackStartedAt = null;
+let streamDuration = null;
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -209,29 +209,47 @@ scrobbleForm.addEventListener('submit', async (event) => {
   }
 });
 
-audioFile.addEventListener('change', () => {
-  const file = audioFile.files[0];
-  if (!file) return;
-  playbackStartedAt = null;
-  if (audioUrl) URL.revokeObjectURL(audioUrl);
-  audioUrl = URL.createObjectURL(file);
-  audioPlayer.src = audioUrl;
-  if (!trackTitle.value.trim()) {
-    trackTitle.value = file.name.replace(/\.[^.]+$/, '');
+streamForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!currentUser) {
+    showStatus('Sign in before loading a stream.', true);
+    return;
   }
-  nowPlaying.textContent = `Loaded: ${trackTitle.value.trim() || file.name}`;
-  showStatus('Audio file ready to play.');
+
+  const button = document.getElementById('stream-btn');
+  button.disabled = true;
+  try {
+    const result = await api('/api/stream', {
+      method: 'POST',
+      body: JSON.stringify({ url: document.getElementById('stream-url').value.trim() })
+    });
+    audioPlayer.pause();
+    audioPlayer.removeAttribute('src');
+    audioPlayer.load();
+    playbackStartedAt = null;
+    streamDuration = result.duration;
+    audioPlayer.src = result.streamUrl;
+    audioPlayer.load();
+    trackTitle.value = result.title || 'Unknown track';
+    trackArtist.value = result.artist || '';
+    nowPlaying.textContent = `Ready: ${trackTitle.value}${trackArtist.value ? ` — ${trackArtist.value}` : ''}`;
+    showStatus('Stream ready. Press Play to start listening.');
+  } catch (error) {
+    showStatus(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.getElementById('play-btn').addEventListener('click', async () => {
   if (!audioPlayer.src) {
-    showStatus('Choose an audio file before playing.', true);
+    showStatus('Load a YouTube stream before playing.', true);
     return;
   }
   try {
     await audioPlayer.play();
   } catch (error) {
-    showStatus(`Unable to play this file: ${error.message}`, true);
+    showStatus(`Unable to play this stream: ${error.message}`, true);
   }
 });
 
@@ -262,6 +280,9 @@ audioPlayer.addEventListener('ended', async () => {
   const artist = trackArtist.value.trim();
   const timestamp = playbackStartedAt || Math.floor(Date.now() / 1000);
   playbackStartedAt = null;
+  const duration = Number.isFinite(audioPlayer.duration)
+    ? Math.floor(audioPlayer.duration)
+    : streamDuration;
   nowPlaying.textContent = `Finished: ${title || 'Unknown track'}`;
   if (!currentUser) {
     showStatus('Track finished. Sign in and configure a scrobble provider to submit it.');
@@ -278,7 +299,7 @@ audioPlayer.addEventListener('ended', async () => {
         title,
         artist,
         timestamp,
-        duration: Number.isFinite(audioPlayer.duration) ? Math.floor(audioPlayer.duration) : undefined
+        duration: Number.isFinite(duration) ? Math.floor(duration) : undefined
       })
     });
     const successes = `Scrobbled to ${result.providers.join(' and ')}.`;

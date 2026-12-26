@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { PassThrough } = require('node:stream');
 const test = require('node:test');
 const { createServer } = require('../server');
 
@@ -175,6 +177,7 @@ test('Last.fm authorization stores a session and submits a signed scrobble', asy
       return Response.json({ scrobbles: { '@attr': { accepted: 1 } } });
     }
   });
+
   try {
     const registration = await request(app.baseUrl, '/api/register', {
       method: 'POST',
@@ -243,6 +246,105 @@ test('Last.fm authorization stores a session and submits a signed scrobble', asy
       `${Object.keys(signatureParams).sort().map((name) => `${name}${signatureParams[name]}`).join('')}client-api-secret`
     ).digest('hex');
     assert.equal(signature, expected);
+  } finally {
+    await app.close();
+  }
+});
+
+test('YouTube streams require an account and proxy range requests through yt-dlp metadata', async () => {
+  let spawnCount = 0;
+  let upstreamRequest;
+  const app = await startServer({
+    ytDlpPath: 'test-yt-dlp',
+    spawnImpl: (command, args, options) => {
+      spawnCount += 1;
+      assert.equal(command, 'test-yt-dlp');
+      assert.ok(args.includes('--ignore-config'));
+      assert.ok(args.includes('--no-playlist'));
+      assert.ok(args.includes('--js-runtimes'));
+      assert.ok(args.includes('node'));
+      assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => true;
+      process.nextTick(() => {
+        child.stdout.on('end', () => {
+          child.stderr.end();
+          child.emit('close', 0);
+        });
+        child.stdout.end(JSON.stringify({
+          url: 'https://r1---sn.googlevideo.com/audio',
+          ext: 'webm',
+          http_headers: { 'User-Agent': 'yt-dlp-test-agent' },
+          title: 'Streamed Song',
+          artist: 'Stream Artist',
+          duration: 42
+        }));
+      });
+      return child;
+    },
+    fetchImpl: async (url, options) => {
+      upstreamRequest = { url, options };
+      return new Response(Buffer.from('audio-data'), {
+        status: 206,
+        headers: {
+          'Content-Range': 'bytes 0-9/100',
+          'Content-Length': '10'
+        }
+      });
+    }
+  });
+  try {
+    const anonymous = await request(app.baseUrl, '/api/stream', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=abcdefghijk' })
+    });
+    assert.equal(anonymous.response.status, 401);
+
+    const registration = await request(app.baseUrl, '/api/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        displayName: 'Stream Listener',
+        email: 'stream@example.com',
+        password: 'correct horse battery'
+      })
+    });
+    const invalidUrl = await request(app.baseUrl, '/api/stream', {
+      cookie: registration.cookie,
+      method: 'POST',
+      body: JSON.stringify({ url: 'http://127.0.0.1/admin' })
+    });
+    assert.equal(invalidUrl.response.status, 400);
+    assert.equal(spawnCount, 0);
+
+    const loaded = await request(app.baseUrl, '/api/stream', {
+      cookie: registration.cookie,
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=abcdefghijk' })
+    });
+    assert.equal(loaded.response.status, 200, JSON.stringify(loaded.body));
+    assert.equal(loaded.body.title, 'Streamed Song');
+    assert.equal(loaded.body.artist, 'Stream Artist');
+    assert.equal(loaded.body.duration, 42);
+    assert.match(loaded.body.streamUrl, /^\/api\/stream\/[A-Za-z0-9_-]{32}$/);
+
+    const audio = await fetch(`${app.baseUrl}${loaded.body.streamUrl}`, {
+      headers: {
+        Cookie: registration.cookie,
+        Range: 'bytes=0-9'
+      }
+    });
+    assert.equal(audio.status, 206);
+    assert.equal(audio.headers.get('content-type'), 'audio/webm');
+    assert.equal(audio.headers.get('content-range'), 'bytes 0-9/100');
+    assert.equal(await audio.text(), 'audio-data');
+    assert.equal(upstreamRequest.url, 'https://r1---sn.googlevideo.com/audio');
+    assert.equal(upstreamRequest.options.headers.get('User-Agent'), 'yt-dlp-test-agent');
+    assert.equal(upstreamRequest.options.headers.get('Range'), 'bytes=0-9');
+
+    const unauthorized = await fetch(`${app.baseUrl}${loaded.body.streamUrl}`);
+    assert.equal(unauthorized.status, 401);
   } finally {
     await app.close();
   }

@@ -1,6 +1,6 @@
 # BrillouinZonex
 
-A small, self-hosted music player with local audio playback, user accounts, saved scrobble settings, and Last.fm and ListenBrainz submissions.
+A small, self-hosted YouTube audio streamer with user accounts, saved scrobble settings, and Last.fm and ListenBrainz submissions.
 
 ## Run locally
 
@@ -10,7 +10,7 @@ Requires Node.js 20 or newer. From the repository directory:
 npm start
 ```
 
-Then open <http://127.0.0.1:3000>. Select an audio file from your device, enter its title and artist, and use the player controls. Audio files stay in your browser and are not uploaded.
+Install a current version of `yt-dlp` on the host. YouTube extraction also uses the Node.js runtime, which is already required to run the app. Open <http://127.0.0.1:3000>, sign in, and paste a YouTube video URL in the player. Audio is resolved by the server and streamed to the browser; it is not saved to disk. Playback uses the browser's audio player; mpv is not required.
 
 Create an account to save settings. To submit completed tracks, enable ListenBrainz and enter a user token, or connect Last.fm using your API credentials. Libre.fm and self-hosted tracker settings can be saved, but submission to those providers is not implemented yet. Settings are tied to the local account; provider secrets are encrypted at rest.
 
@@ -28,11 +28,11 @@ Requires Docker Compose v2. Start the app with:
 docker compose up --build -d
 ```
 
-Open <http://127.0.0.1:3000>. The Compose service binds to loopback by default and stores accounts, settings, and its encryption key in the persistent `brillouinzonex-data` volume. Use `PORT` to select a different host port. Stop the service with `docker compose down`; this preserves the volume. Do not expose the app directly to the public internet; use a TLS-terminating reverse proxy and appropriate access controls for remote use. Set `COOKIE_SECURE=true` when TLS terminates at the proxy so session cookies are marked Secure.
+Open <http://127.0.0.1:3000>. The Compose service binds to loopback by default and stores accounts, settings, and its encryption key in the persistent `brillouinzonex-data` volume. Use `PORT` to select a different host port. Stop the service with `docker compose down`; this preserves the volume. Streaming is limited to YouTube video URLs. Do not expose the app directly to the public internet; use a TLS-terminating reverse proxy and appropriate access controls for remote use. Set `COOKIE_SECURE=true` when TLS terminates at the proxy so session cookies are marked Secure.
 
 ## Podman
 
-The Dockerfile uses standard OCI image features and can be built and run with Podman. This rootless-friendly flow uses a named volume so app data persists when the container is stopped:
+The Dockerfile uses standard OCI image features and installs `yt-dlp` in the image. It can be built and run with Podman. This rootless-friendly flow uses a named volume so app data persists when the container is stopped:
 
 ```sh
 podman build -t localhost/brillouinzonex:latest .
