@@ -9,13 +9,18 @@
   <body>
     <main class="app-shell">
       <h1>BrillouinZonex</h1>
-      <p class="subtitle">Music player frontend with account and scrobbling settings.</p>
+      <p class="subtitle">Play music from your device and scrobble completed listens to Last.fm or ListenBrainz.</p>
 
       <section class="card" aria-labelledby="account-heading">
         <h2 id="account-heading">Account</h2>
         <div class="tabs" role="tablist" aria-label="Account forms">
           <button class="tab-button active" data-tab="login" role="tab" aria-selected="true">Login</button>
           <button class="tab-button" data-tab="register" role="tab" aria-selected="false">Register</button>
+        </div>
+
+        <div id="account-summary" hidden>
+          <p>Signed in as <strong id="account-name"></strong></p>
+          <button type="button" id="logout-btn" class="secondary-button">Sign out</button>
         </div>
 
         <form id="login-form" class="tab-panel active" autocomplete="on">
@@ -48,6 +53,9 @@
       <section class="card" aria-labelledby="player-heading">
         <h2 id="player-heading">Player</h2>
         <p id="now-playing"><strong>Now playing:</strong> Nothing yet</p>
+        <label>Audio file
+          <input type="file" id="audio-file" accept="audio/*" />
+        </label>
         <label>Track title
           <input type="text" id="track-title" placeholder="Song title" />
         </label>
@@ -59,11 +67,12 @@
           <button type="button" id="pause-btn">Pause</button>
           <button type="button" id="stop-btn">Stop</button>
         </div>
+        <audio id="audio-player" controls preload="metadata"></audio>
       </section>
 
       <section class="card" aria-labelledby="scrobble-heading">
         <h2 id="scrobble-heading">Scrobbling</h2>
-        <p>Enable and configure each provider:</p>
+        <p>Completed tracks are submitted to enabled Last.fm and ListenBrainz accounts. Libre.fm and self-hosted tracker settings are saved but not submitted.</p>
 
         <form id="scrobble-form">
           <fieldset>
@@ -72,9 +81,14 @@
             <label>API key
               <input type="text" name="lastfmApiKey" placeholder="Last.fm API key" />
             </label>
-            <label>Session key
-              <input type="password" name="lastfmSessionKey" placeholder="Session key" />
+            <label>API shared secret
+              <input type="password" name="lastfmApiSecret" placeholder="Leave blank to keep the saved secret" autocomplete="new-password" />
+              <small data-secret-for="lastfmApiSecret"></small>
             </label>
+            <button type="button" id="lastfm-authorize-btn">Connect Last.fm</button>
+            <a id="lastfm-auth-link" href="#" target="_blank" rel="noopener" hidden>Authorize this app on Last.fm</a>
+            <button type="button" id="lastfm-finish-btn" hidden>Finish Last.fm connection</button>
+            <small id="lastfm-session-status"></small>
           </fieldset>
 
           <fieldset>
@@ -84,7 +98,8 @@
               <input type="text" name="librefmUsername" />
             </label>
             <label>Password
-              <input type="password" name="librefmPassword" />
+              <input type="password" name="librefmPassword" autocomplete="new-password" />
+              <small data-secret-for="librefmPassword"></small>
             </label>
           </fieldset>
 
@@ -92,7 +107,8 @@
             <legend>ListenBrainz</legend>
             <label><input type="checkbox" name="listenbrainzEnabled" /> Enabled</label>
             <label>User token
-              <input type="password" name="listenbrainzToken" placeholder="ListenBrainz token" />
+              <input type="password" name="listenbrainzToken" placeholder="Leave blank to keep the saved token" autocomplete="new-password" />
+              <small data-secret-for="listenbrainzToken"></small>
             </label>
           </fieldset>
 
@@ -103,15 +119,16 @@
               <input type="url" name="customEndpoint" placeholder="https://tracker.example/scrobble" />
             </label>
             <label>Auth token
-              <input type="password" name="customToken" />
+              <input type="password" name="customToken" autocomplete="new-password" />
+              <small data-secret-for="customToken"></small>
             </label>
           </fieldset>
 
           <button type="submit">Save scrobble settings</button>
         </form>
 
-        <p id="status" role="status" aria-live="polite"></p>
       </section>
+      <p id="status" role="status" aria-live="polite"></p>
     </main>
 
     <script src="app.js"></script>

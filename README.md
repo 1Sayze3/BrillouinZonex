@@ -1,13 +1,37 @@
 # BrillouinZonex
 
-Simple frontend prototype for a music player web app with:
-
-- Account forms (login + registration with password fields)
-- Basic player controls and now-playing state
-- Built-in scrobbling settings for Last.fm, Libre.fm, ListenBrainz, and self-hosted trackers
+A small, self-hosted music player with local audio playback, user accounts, saved scrobble settings, and Last.fm and ListenBrainz submissions.
 
 ## Run locally
 
-Open `/home/runner/work/BrillouinZonex/BrillouinZonex/index.html` in a browser.
+Requires Node.js 20 or newer. From the repository directory:
 
-No backend is included yet; forms currently demonstrate frontend behavior only.
+```sh
+npm start
+```
+
+Then open <http://127.0.0.1:3000>. Select an audio file from your device, enter its title and artist, and use the player controls. Audio files stay in your browser and are not uploaded.
+
+Create an account to save settings. To submit completed tracks, enable ListenBrainz and enter a user token, or connect Last.fm using your API credentials. Libre.fm and self-hosted tracker settings can be saved, but submission to those providers is not implemented yet. Settings are tied to the local account; provider secrets are encrypted at rest.
+
+The app binds to `127.0.0.1` by default. Set `HOST` and `PORT` to change the bind address and port. Account data and the encryption key are created under `.data/`; keep this directory private and back it up to retain accounts and settings.
+
+## Last.fm
+
+Create a Last.fm API application to get an API key and shared secret. Save both in the Last.fm settings, click **Connect Last.fm**, approve access on Last.fm, then return and click **Finish Last.fm connection**. The session key and API secret are encrypted in the local data store. Enable Last.fm and save settings; completed tracks are then scrobbled using Last.fm's signed API.
+
+## Docker
+
+Requires Docker Compose v2. Start the app with:
+
+```sh
+docker compose up --build -d
+```
+
+Open <http://127.0.0.1:3000>. The Compose service binds to loopback by default and stores accounts, settings, and its encryption key in the persistent `brillouinzonex-data` volume. Use `PORT` to select a different host port. Stop the service with `docker compose down`; this preserves the volume. Do not expose the app directly to the public internet; use a TLS-terminating reverse proxy and appropriate access controls for remote use. Set `COOKIE_SECURE=true` when TLS terminates at the proxy so session cookies are marked Secure.
+
+## Tests
+
+```sh
+npm test
+```
