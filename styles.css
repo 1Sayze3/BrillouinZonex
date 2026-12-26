@@ -13,6 +13,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: Inter, Segoe UI, Roboto, sans-serif;
@@ -73,6 +77,15 @@ button:hover {
   background: var(--accent-hover);
 }
 
+a {
+  color: var(--accent);
+}
+
+.secondary-button {
+  background: #232d57;
+  color: var(--text);
+}
+
 .tabs {
   display: flex;
   gap: 0.5rem;
@@ -119,4 +132,17 @@ legend {
 #status {
   min-height: 1.2rem;
   color: #8ef8b4;
+}
+
+#status.error {
+  color: #ff9eaa;
+}
+
+small,
+.card > p {
+  color: var(--muted);
+}
+
+audio {
+  width: 100%;
 }
