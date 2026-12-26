@@ -30,6 +30,27 @@ docker compose up --build -d
 
 Open <http://127.0.0.1:3000>. The Compose service binds to loopback by default and stores accounts, settings, and its encryption key in the persistent `brillouinzonex-data` volume. Use `PORT` to select a different host port. Stop the service with `docker compose down`; this preserves the volume. Do not expose the app directly to the public internet; use a TLS-terminating reverse proxy and appropriate access controls for remote use. Set `COOKIE_SECURE=true` when TLS terminates at the proxy so session cookies are marked Secure.
 
+## Podman
+
+The Dockerfile uses standard OCI image features and can be built and run with Podman. This rootless-friendly flow uses a named volume so app data persists when the container is stopped:
+
+```sh
+podman build -t localhost/brillouinzonex:latest .
+podman volume create brillouinzonex-data
+podman run -d --rm --name brillouinzonex \
+  --publish 127.0.0.1:3000:3000 \
+  --volume brillouinzonex-data:/app/.data \
+  --read-only \
+  --cap-drop=all \
+  --security-opt=no-new-privileges \
+  --env HOST=0.0.0.0 \
+  --env PORT=3000 \
+  --env COOKIE_SECURE=false \
+  localhost/brillouinzonex:latest
+```
+
+Open <http://127.0.0.1:3000> and stop the container with `podman stop brillouinzonex`; the named volume remains. For Compose, `podman compose up --build -d` requires an installed external Compose provider, and support for Compose options can vary by provider. Podman is not installed in the development environment, so these Podman commands have not been directly tested here.
+
 ## Tests
 
 ```sh
